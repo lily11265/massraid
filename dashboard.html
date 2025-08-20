@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hexagon Grid Dashboard - Enhanced</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            overflow: hidden;
+        }
+        
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+        
+        /* 세션 입력 */
+        #session-input {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 30px;
+            border-radius: 15px;
+            border: 2px solid #4fc3f7;
+            z-index: 2000;
+        }
+        
+        #session-input h2 {
+            color: #4fc3f7;
+            margin-bottom: 20px;
+        }
+        
+        #session-input input {
+            width: 300px;
+            padding: 10px;
+            margin: 10px 0;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid #4fc3f7;
+            color: white;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+        
+        #session-input button {
+            width: 100%;
+            padding: 12px;
+            background: #4fc3f7;
+            border: none;
+            color: white;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+        
+        #session-input button:hover {
+            background: #29b6f6;
+        }
+        
+        /* 정보 패널 */
+        #info-panel {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.85);
+            color: white;
+            padding: 20px;
+            border-radius: 15px;
+            min-width: 250px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: none;
+        }
+        
+        #info-panel h3 {
+            margin-bottom: 15px;
+            color: #4fc3f7;
+            font-size: 18px;
+            border-bottom: 2px solid #4fc3f7;
+            padding-bottom: 8px;
+        }
+        
+        .stat {
+            display: flex;
+            justify-content: space-between;
+            margin: 8px 0;
+            padding: 5px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 5px;
+        }
+        
+        /* 카메라 컨트롤 */
+        #camera-controls {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            display: none;
+        }
+        
+        .camera-btn {
+            width: 45px;
+            height: 45px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            color: white;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+            font-size: 20px;
+        }
+        
+        .camera-btn:hover {
+            background: rgba(79, 195, 247, 0.3);
+            transform: scale(1.1);
+        }
+        
+        .camera-btn.active {
+            background: rgba(79, 195, 247, 0.5);
+            border-color: #4fc3f7;
+        }
+        
+        /* 줌 컨트롤 */
+        #zoom-controls {
+            position: absolute;
+            right: 20px;
+            bottom: 100px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            display: none;
+        }
+        
+        .zoom-btn {
+            width: 45px;
+            height: 45px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            color: white;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            font-weight: bold;
+        }
+        
+        .zoom-btn:hover {
+            background: rgba(79, 195, 247, 0.3);
+            transform: scale(1.1);
+        }
+        
+        /* 레이어 컨트롤 */
+        #layer-controls {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: none;
+            gap: 15px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 50px;
+            backdrop-filter: blur(10px);
+        }
+        
+        .layer-btn {
+            padding: 12px 24px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            color: white;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: bold;
+        }
+        
+        .layer-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(79, 195, 247, 0.4);
+        }
+        
+        .layer-btn.active {
+            background: linear-gradient(135deg, #4fc3f7, #29b6f6);
+            border-color: #4fc3f7;
+        }
+        
+        /* 연결 상태 */
+        #connection-status {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 8px 20px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            border-radius: 20px;
+            font-size: 14px;
+            display: none;
+        }
+        
+        #connection-status.connected {
+            color: #4ade80;
+        }
+        
+        #connection-status.disconnected {
+            color: #f87171;
+        }
+        
+        /* 로딩 */
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 24px;
+            text-align: center;
+            display: none;
+        }
+        
+        .loading-spinner {
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-top: 3px solid #4fc3f7;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* 줌 정보 */
+        #zoom-info {
+            position: absolute;
+            bottom: 10px;
+            right: 20px;
+            color: white;
+            font-size: 12px;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 5px 10px;
+            border-radius: 5px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <!-- 세션 입력 -->
+    <div id="session-input">
+        <h2>Discord 서버 ID 입력</h2>
+        <input type="text" id="guild-id-input" placeholder="예: 123456789012345678">
+        <button onclick="connectToSession()">연결</button>
+        <p style="color: #888; margin-top: 15px; font-size: 12px;">
+            Discord에서 !hex create 명령어로 세션을 먼저 생성하세요
+        </p>
+    </div>
+    
+    <!-- 연결 상태 -->
+    <div id="connection-status">● 연결 안됨</div>
+    
+    <!-- 정보 패널 -->
+    <div id="info-panel">
+        <h3>📍 세션 정보</h3>
+        <div class="stat">
+            <span>서버 ID:</span>
+            <span id="guild-id-display">-</span>
+        </div>
+        <div class="stat">
+            <span>맵 반경:</span>
+            <span id="map-radius">-</span>
+        </div>
+        <div class="stat">
+            <span>층 수:</span>
+            <span id="layer-count">-</span>
+        </div>
+        
+        <h3 style="margin-top: 20px;">👥 플레이어</h3>
+        <div id="players-list">
+            <!-- 동적 추가 -->
+        </div>
+    </div>
+    
+    <!-- 카메라 컨트롤 -->
+    <div id="camera-controls">
+        <button class="camera-btn" onclick="rotateCamera('left')" title="왼쪽 회전">↶</button>
+        <button class="camera-btn" onclick="rotateCamera('right')" title="오른쪽 회전">↷</button>
+        <button class="camera-btn" id="rotation-toggle" onclick="toggleRotation()" title="회전 정지">⏸</button>
+        <button class="camera-btn" onclick="resetCamera()" title="카메라 리셋">⟲</button>
+    </div>
+    
+    <!-- 줌 컨트롤 -->
+    <div id="zoom-controls">
+        <button class="zoom-btn" onclick="zoomIn()" title="확대">+</button>
+        <button class="zoom-btn" onclick="zoomOut()" title="축소">−</button>
+        <button class="zoom-btn" onclick="resetZoom()" title="줌 리셋">⟲</button>
+    </div>
+    
+    <!-- 레이어 컨트롤 -->
+    <div id="layer-controls">
+        <button class="layer-btn active" data-layer="all" onclick="setLayerView('all')">
+            전체 보기
+        </button>
+        <!-- 동적으로 추가됨 -->
+    </div>
+    
+    <!-- 줌 정보 -->
+    <div id="zoom-info">줌: 100%</div>
+    
+    <!-- 로딩 -->
+    <div id="loading">
+        <div class="loading-spinner"></div>
+        <div>맵 로딩 중...</div>
+    </div>
+    
+    <script>
+        // =================== 전역 변수 ===================
+        let scene, camera, renderer;
+        let hexGroup;  // 모든 헥스와 텍스트를 담을 그룹
+        let hexMeshes = {};
+        let textMeshes = {};
+        let playerMeshes = {};
+        let currentLayer = 'all';
+        let autoRotate = true;
+        let cameraAngle = Math.PI / 4;
+        let cameraDistance = 25;
+        let cameraHeight = 20;
+        let zoomLevel = 1;
+        let layerSeparation = 0;
+        let socket = null;
+        let currentGuildId = null;
+        let gridData = null;
+        
+        // =================== Three.js 초기화 ===================
+        function initThreeJS() {
+            scene = new THREE.Scene();
+            scene.fog = new THREE.Fog(0x1e3c72, 10, 100);
+            
+            camera = new THREE.PerspectiveCamera(
+                60, window.innerWidth / window.innerHeight, 0.1, 1000
+            );
+            
+            renderer = new THREE.WebGLRenderer({ 
+                antialias: true,
+                alpha: true 
+            });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+            
+            // 조명
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(10, 20, 10);
+            directionalLight.castShadow = true;
+            scene.add(directionalLight);
+            
+            // 헥스 그룹 생성
+            hexGroup = new THREE.Group();
+            scene.add(hexGroup);
+            
+            // 마우스 휠 이벤트
+            renderer.domElement.addEventListener('wheel', onMouseWheel, false);
+            
+            updateCameraPosition();
+        }
+        
+        // =================== 세션 연결 ===================
+        function connectToSession() {
+            const guildId = document.getElementById('guild-id-input').value.trim();
+            if (!guildId) {
+                alert('서버 ID를 입력하세요');
+                return;
+            }
+            
+            currentGuildId = guildId;
+            
+            // UI 업데이트
+            document.getElementById('session-input').style.display = 'none';
+            document.getElementById('loading').style.display = 'block';
+            
+            // Socket.IO 연결
+            socket = io('http://localhost:5000');
+            
+            socket.on('connect', () => {
+                console.log('Socket connected');
+                updateConnectionStatus(true);
+                
+                // 세션 참가
+                socket.emit('join_session', { guild_id: guildId });
+                
+                // API로 초기 데이터 로드
+                loadSessionData();
+            });
+            
+            socket.on('disconnect', () => {
+                updateConnectionStatus(false);
+            });
+            
+            socket.on('update', (data) => {
+                console.log('Received update:', data);
+                if (data.type === 'grid_update') {
+                    updateGrid(data.grid, data.players);
+                }
+            });
+        }
+        
+        // =================== 세션 데이터 로드 ===================
+        async function loadSessionData() {
+            try {
+                const response = await fetch(`http://localhost:5000/api/session/${currentGuildId}`);
+                if (response.ok) {
+                    const data = await response.json();
+                    gridData = data.grid;
+                    
+                    // UI 표시
+                    document.getElementById('loading').style.display = 'none';
+                    document.getElementById('info-panel').style.display = 'block';
+                    document.getElementById('camera-controls').style.display = 'flex';
+                    document.getElementById('zoom-controls').style.display = 'flex';
+                    document.getElementById('layer-controls').style.display = 'flex';
+                    document.getElementById('zoom-info').style.display = 'block';
+                    
+                    // 정보 업데이트
+                    document.getElementById('guild-id-display').textContent = currentGuildId;
+                    document.getElementById('map-radius').textContent = gridData.radius || '-';
+                    document.getElementById('layer-count').textContent = gridData.layers || '-';
+                    
+                    // 레이어 버튼 생성
+                    createLayerButtons(gridData.layers);
+                    
+                    // 그리드 생성
+                    createHexagonGrid(gridData);
+                    
+                    // 플레이어 업데이트
+                    if (data.players) {
+                        updatePlayers(data.players);
+                    }
+                } else {
+                    alert('세션을 찾을 수 없습니다. Discord에서 !hex create로 세션을 먼저 생성하세요.');
+                    location.reload();
+                }
+            } catch (error) {
+                console.error('Error loading session:', error);
+                alert('서버 연결 실패');
+                location.reload();
+            }
+        }
+        
+        // =================== 3D 텍스트 생성 ===================
+        function createTextSprite(text) {
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            canvas.width = 256;
+            canvas.height = 128;
+            
+            context.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            
+            context.font = 'Bold 48px Arial';
+            context.fillStyle = 'white';
+            context.textAlign = 'center';
+            context.textBaseline = 'middle';
+            context.fillText(text, canvas.width / 2, canvas.height / 2);
+            
+            const texture = new THREE.Texture(canvas);
+            texture.needsUpdate = true;
+            
+            const spriteMaterial = new THREE.SpriteMaterial({ 
+                map: texture,
+                opacity: 0.9
+            });
+            const sprite = new THREE.Sprite(spriteMaterial);
+            sprite.scale.set(1, 0.5, 1);
+            
+            return sprite;
+        }
+        
+        // =================== 육각형 그리드 생성 ===================
+        function createHexagonGrid(gridData) {
+            // 기존 메시 제거
+            hexGroup.clear();
+            hexMeshes = {};
+            textMeshes = {};
+            
+            const hexRadius = 0.9;
+            const hexHeight = 0.2;
+            const layerHeight = 2.5;
+            
+            gridData.cells.forEach(cellData => {
+                const { q, r, s, layer, notation, is_obstacle, occupant } = cellData;
+                
+                // 육각형 위치 계산 (큐브 좌표)
+                const x = hexRadius * (3/2 * q);
+                const z = hexRadius * (Math.sqrt(3)/2 * q + Math.sqrt(3) * r);
+                const y = layer * layerHeight;
+                
+                // 헥스 메시 생성
+                const geometry = new THREE.CylinderGeometry(
+                    hexRadius * 0.95, hexRadius * 0.95, hexHeight, 6
+                );
+                
+                let material;
+                if (is_obstacle) {
+                    material = new THREE.MeshPhongMaterial({
+                        color: 0x333333,
+                        opacity: 0.9,
+                        transparent: true
+                    });
+                } else {
+                    const colors = [0x2196f3, 0x4caf50, 0x9c27b0, 0xff9800, 0xe91e63];
+                    material = new THREE.MeshPhongMaterial({
+                        color: colors[layer % colors.length],
+                        emissive: colors[layer % colors.length],
+                        emissiveIntensity: 0.05,
+                        opacity: 0.8,
+                        transparent: true
+                    });
+                }
+                
+                const hex = new THREE.Mesh(geometry, material);
+                hex.position.set(x, y, z);
+                hex.rotation.y = Math.PI / 6;
+                hex.castShadow = true;
+                hex.receiveShadow = true;
+                
+                hex.userData = { q, r, s, layer, notation, is_obstacle };
+                
+                const key = `${q},${r},${s},${layer}`;
+                hexMeshes[key] = hex;
+                hexGroup.add(hex);
+                
+                // 3D 텍스트 추가
+                if (notation) {
+                    const textSprite = createTextSprite(notation);
+                    textSprite.position.set(x, y + 0.5, z);
+                    textMeshes[key] = textSprite;
+                    hexGroup.add(textSprite);
+                }
+            });
+            
+            // 카메라 위치 조정 (육각형 중심)
+            hexGroup.position.set(0, 0, 0);
+        }
+        
+        // =================== 플레이어 업데이트 ===================
+        function updatePlayers(playersData) {
+            // 기존 플레이어 메시 제거
+            Object.values(playerMeshes).forEach(pm => hexGroup.remove(pm));
+            playerMeshes = {};
+            
+            // 플레이어 리스트 업데이트
+            const playersList = document.getElementById('players-list');
+            playersList.innerHTML = '';
+            
+            Object.entries(playersData).forEach(([userId, playerInfo]) => {
+                const { name, position, movement_points } = playerInfo;
+                
+                // 플레이어 메시 생성
+                const geometry = new THREE.ConeGeometry(0.4, 1.2, 8);
+                const material = new THREE.MeshPhongMaterial({
+                    color: 0x4fc3f7,
+                    emissive: 0x4fc3f7,
+                    emissiveIntensity: 0.3
+                });
+                
+                const playerMesh = new THREE.Mesh(geometry, material);
+                
+                // 위치 계산 (큐브 좌표)
+                const hexRadius = 0.9;
+                const x = hexRadius * (3/2 * position.q);
+                const z = hexRadius * (Math.sqrt(3)/2 * position.q + Math.sqrt(3) * position.r);
+                const y = position.layer * 2.5 + 0.8;
+                
+                playerMesh.position.set(x, y, z);
+                playerMesh.castShadow = true;
+                
+                playerMeshes[userId] = playerMesh;
+                hexGroup.add(playerMesh);  // hexGroup에 추가
+                
+                // UI 리스트에 추가
+                const playerDiv = document.createElement('div');
+                playerDiv.className = 'stat';
+                playerDiv.innerHTML = `
+                    <span>${name}</span>
+                    <span>${position.notation}L${position.layer}</span>
+                `;
+                playersList.appendChild(playerDiv);
+            });
+        }
+        
+        // =================== 레이어 뷰 ===================
+        function setLayerView(layer) {
+            currentLayer = layer;
+            
+            // 버튼 스타일 업데이트
+            document.querySelectorAll('.layer-btn').forEach(btn => {
+                btn.classList.remove('active');
+                if (btn.dataset.layer == layer) {
+                    btn.classList.add('active');
+                }
+            });
+            
+            if (layer === 'all') {
+                // 전체 보기
+                layerSeparation = 0;
+                Object.values(hexMeshes).forEach(hex => {
+                    hex.visible = true;
+                    hex.material.opacity = 0.8 - hex.userData.layer * 0.1;
+                    hex.position.y = hex.userData.layer * 2.5;
+                });
+                Object.values(textMeshes).forEach(text => {
+                    text.visible = true;
+                });
+            } else {
+                // 특정 층 포커스
+                layerSeparation = 5;
+                const focusLayer = parseInt(layer);
+                
+                Object.values(hexMeshes).forEach(hex => {
+                    const hexLayer = hex.userData.layer;
+                    
+                    if (hexLayer === focusLayer) {
+                        hex.visible = true;
+                        hex.material.opacity = 1.0;
+                        hex.position.y = hexLayer * 2.5;
+                    } else if (hexLayer > focusLayer) {
+                        hex.visible = true;
+                        hex.material.opacity = 0.2;
+                        hex.position.y = hexLayer * 2.5 + layerSeparation * (hexLayer - focusLayer);
+                    } else {
+                        hex.visible = false;
+                    }
+                });
+                
+                // 텍스트도 같이 이동
+                Object.entries(textMeshes).forEach(([key, text]) => {
+                    const hex = hexMeshes[key];
+                    if (hex) {
+                        text.visible = hex.visible;
+                        text.position.y = hex.position.y + 0.5;
+                    }
+                });
+                
+                // 플레이어 위치 조정
+                Object.values(playerMeshes).forEach(mesh => {
+                    // 플레이어의 층에 따라 위치 조정
+                    const playerLayer = Math.floor(mesh.position.y / 2.5);
+                    if (playerLayer > focusLayer) {
+                        mesh.position.y = playerLayer * 2.5 + 0.8 + layerSeparation * (playerLayer - focusLayer);
+                    }
+                });
+            }
+        }
+        
+        // =================== 레이어 버튼 생성 ===================
+        function createLayerButtons(layerCount) {
+            const container = document.getElementById('layer-controls');
+            
+            // 기존 버튼 제거 (전체 보기 제외)
+            container.querySelectorAll('.layer-btn:not([data-layer="all"])').forEach(btn => {
+                btn.remove();
+            });
+            
+            // 층별 버튼 추가
+            for (let i = 0; i < layerCount; i++) {
+                const btn = document.createElement('button');
+                btn.className = 'layer-btn';
+                btn.dataset.layer = i;
+                btn.textContent = `Layer ${i}`;
+                btn.onclick = () => setLayerView(i);
+                container.appendChild(btn);
+            }
+        }
+        
+        // =================== 카메라 컨트롤 ===================
+        function updateCameraPosition() {
+            const adjustedDistance = cameraDistance * zoomLevel;
+            const adjustedHeight = cameraHeight * zoomLevel;
+            
+            camera.position.x = Math.cos(cameraAngle) * adjustedDistance;
+            camera.position.z = Math.sin(cameraAngle) * adjustedDistance;
+            camera.position.y = adjustedHeight;
+            camera.lookAt(0, 2, 0);
+        }
+        
+        function rotateCamera(direction) {
+            const rotationSpeed = Math.PI / 8;
+            if (direction === 'left') {
+                cameraAngle -= rotationSpeed;
+            } else {
+                cameraAngle += rotationSpeed;
+            }
+            updateCameraPosition();
+        }
+        
+        function toggleRotation() {
+            autoRotate = !autoRotate;
+            const btn = document.getElementById('rotation-toggle');
+            btn.textContent = autoRotate ? '⏸' : '▶';
+            btn.classList.toggle('active', !autoRotate);
+        }
+        
+        function resetCamera() {
+            cameraAngle = Math.PI / 4;
+            updateCameraPosition();
+        }
+        
+        // =================== 줌 컨트롤 ===================
+        function zoomIn() {
+            zoomLevel = Math.max(0.3, zoomLevel - 0.1);
+            updateCameraPosition();
+            updateZoomInfo();
+        }
+        
+        function zoomOut() {
+            zoomLevel = Math.min(3, zoomLevel + 0.1);
+            updateCameraPosition();
+            updateZoomInfo();
+        }
+        
+        function resetZoom() {
+            zoomLevel = 1;
+            updateCameraPosition();
+            updateZoomInfo();
+        }
+        
+        function onMouseWheel(event) {
+            event.preventDefault();
+            const delta = event.deltaY > 0 ? 0.1 : -0.1;
+            zoomLevel = Math.max(0.3, Math.min(3, zoomLevel + delta));
+            updateCameraPosition();
+            updateZoomInfo();
+        }
+        
+        function updateZoomInfo() {
+            const zoomPercent = Math.round((1 / zoomLevel) * 100);
+            document.getElementById('zoom-info').textContent = `줌: ${zoomPercent}%`;
+        }
+        
+        // =================== 연결 상태 업데이트 ===================
+        function updateConnectionStatus(connected) {
+            const status = document.getElementById('connection-status');
+            status.style.display = 'block';
+            
+            if (connected) {
+                status.className = 'connected';
+                status.textContent = '● 연결됨';
+            } else {
+                status.className = 'disconnected';
+                status.textContent = '● 연결 끊김';
+            }
+        }
+        
+        // =================== 그리드 업데이트 ===================
+        function updateGrid(grid, players) {
+            if (grid) {
+                gridData = grid;
+                createHexagonGrid(grid);
+            }
+            if (players) {
+                updatePlayers(players);
+            }
+        }
+        
+        // =================== 애니메이션 루프 ===================
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // 자동 회전
+            if (autoRotate && hexGroup) {
+                cameraAngle += 0.005;
+                updateCameraPosition();
+            }
+            
+            // 플레이어 회전
+            Object.values(playerMeshes).forEach(mesh => {
+                mesh.rotation.y += 0.02;
+            });
+            
+            renderer.render(scene, camera);
+        }
+        
+        // =================== 초기화 ===================
+        initThreeJS();
+        animate();
+        
+        // 윈도우 리사이즈
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
